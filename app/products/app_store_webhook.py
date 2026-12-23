@@ -70,7 +70,10 @@ async def release_label(version_id: UUID) -> str | None:
 
 
 async def handle_app_store_webhook(product: MobileProduct, request: Request) -> Response:
-	secret = env_value(f"{product.upper()}_ASC_WEBHOOK_SECRET")
+	if product == "playspace":
+		secret = env_value("COPA_ASC_WEBHOOK_SECRET") or env_value("PLAYSPACE_ASC_WEBHOOK_SECRET")
+	else:
+		secret = env_value("YEE_ASC_WEBHOOK_SECRET")
 	if not secret:
 		raise HTTPException(503, "App Store webhook secret is missing.")
 	body = bytearray()

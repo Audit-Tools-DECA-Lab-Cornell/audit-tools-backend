@@ -367,8 +367,10 @@ territory settings. Minimum supported versions remain an independent release dec
 
 | Name and selected app | Payload URL | Render setting |
 | --- | --- | --- |
-| COPA release status · COPA | `https://audit-tools-backend-zyde.onrender.com/playspace/mobile-release-policy/app-store-webhook` | `PLAYSPACE_ASC_WEBHOOK_SECRET` |
+| COPA release status · COPA | `https://audit-tools-backend-zyde.onrender.com/playspace/mobile-release-policy/app-store-webhook` | `COPA_ASC_WEBHOOK_SECRET` |
 | YEE release status · YEE | `https://audit-tools-backend-zyde.onrender.com/yee/mobile-release-policy/app-store-webhook` | `YEE_ASC_WEBHOOK_SECRET` |
+
+COPA also accepts `PLAYSPACE_ASC_WEBHOOK_SECRET` when `COPA_ASC_WEBHOOK_SECRET` is unset.
 
 **Optional version numbers.** Apple includes a version record ID in the event. To also
 record a label such as `1.2.3`, configure `ASC_ISSUER_ID`, `ASC_KEY_ID`, and

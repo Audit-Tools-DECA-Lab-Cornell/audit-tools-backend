@@ -26,9 +26,16 @@ def post(product, body, key):
 	)
 
 
-@pytest.mark.parametrize("product", ["playspace", "yee"])
-def test_signature_and_ping(product, monkeypatch):
-	mock_config = {f"{product.upper()}_ASC_WEBHOOK_SECRET": product}
+@pytest.mark.parametrize(
+	("product", "setting"),
+	[
+		("playspace", "COPA_ASC_WEBHOOK_SECRET"),
+		("playspace", "PLAYSPACE_ASC_WEBHOOK_SECRET"),
+		("yee", "YEE_ASC_WEBHOOK_SECRET"),
+	],
+)
+def test_signature_and_ping(product, setting, monkeypatch):
+	mock_config = {setting: product}
 	monkeypatch.setattr(webhook, "env_value", mock_config.get)
 	ping = {"data": {"type": "webhookPingCreated"}}
 	assert post(product, ping, "wrong-product-key").status_code == 401
@@ -36,6 +43,15 @@ def test_signature_and_ping(product, monkeypatch):
 	assert post(product, {"data": {"type": "appStoreVersionAppVersionStateUpdated"}}, product).status_code == 400
 	mock_config.clear()
 	assert post(product, ping, product).status_code == 503
+
+
+def test_copa_secret_takes_precedence(monkeypatch):
+	config = {"COPA_ASC_WEBHOOK_SECRET": "primary", "PLAYSPACE_ASC_WEBHOOK_SECRET": "fallback"}
+	monkeypatch.setattr(webhook, "env_value", config.get)
+	ping = {"data": {"type": "webhookPingCreated"}}
+	assert post("playspace", ping, "primary").status_code == 204
+	assert post("playspace", ping, "fallback").status_code == 401
+	assert post("yee", ping, "primary").status_code == 503
 
 
 @pytest.mark.parametrize("product", ["playspace", "yee"])
