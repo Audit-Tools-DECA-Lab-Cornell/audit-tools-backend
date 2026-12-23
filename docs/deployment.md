@@ -350,3 +350,40 @@ need to customize that protected set for a deployment, configure
 - never expose database credentials to client-side code
 - keep authorization checks in backend services, not only in the UI
 - prefer failing a deploy on migration mismatch over serving schema-drifted code
+
+## App Store Connect release-status webhooks
+
+The backend stores each signed app-version transition in the selected product database.
+A transition to `READY_FOR_DISTRIBUTION` writes one `app_store_release_available`
+message to the Render web service logs. The message carries Apple's event time and version
+record ID. Apple readiness is a version status. Storefront availability can also depend on
+territory settings. Minimum supported versions remain an independent release decision.
+
+1. In the Render web service, set a different random signing value for each setting in the table. Deploy the backend with both product migrations (`ps_0013` and `yee_0011`). The existing pre-deploy command upgrades both branches.
+2. In App Store Connect, open **Users and Access → Integrations → Additional → Webhooks → +**. Create one webhook per row, select its app, paste its complete URL, and enter the matching Render value in **Secret**.
+3. Choose the app-version status change trigger (`APP_STORE_VERSION_APP_VERSION_STATE_UPDATED`) for each webhook and save.
+4. Open each webhook and click **Test**. **Recent Deliveries** should show **Ping → Success** (HTTP 204). A ping verifies the signing configuration. A real release event also exercises the database write.
+5. Search Render logs for `app_store_release_available` after Apple marks a release ready. For failed deliveries, inspect **Recent Deliveries**, correct the cause, then click **Resend**. Duplicate event IDs are acknowledged once stored.
+
+| Name and selected app | Payload URL | Render setting |
+| --- | --- | --- |
+| COPA release status · COPA | `https://audit-tools-backend-zyde.onrender.com/playspace/mobile-release-policy/app-store-webhook` | `PLAYSPACE_ASC_WEBHOOK_SECRET` |
+| YEE release status · YEE | `https://audit-tools-backend-zyde.onrender.com/yee/mobile-release-policy/app-store-webhook` | `YEE_ASC_WEBHOOK_SECRET` |
+
+**Optional version numbers.** Apple includes a version record ID in the event. To also
+record a label such as `1.2.3`, configure `ASC_ISSUER_ID`, `ASC_KEY_ID`, and
+`ASC_PRIVATE_KEY` (multiline PEM) on the web service for a team API key with permission
+to read both apps' versions. The backend requests that specific version from Apple.
+If the lookup is unavailable the release is still recorded by ID.
+
+To see the last five release notices by Apple's event time, run this in the relevant product database.
+
+```sql
+SELECT occurred_at, version_label, version_id
+FROM app_store_version_events
+WHERE state = 'READY_FOR_DISTRIBUTION'
+ORDER BY occurred_at DESC
+LIMIT 5;
+```
+
+[Apple webhook setup](https://developer.apple.com/help/app-store-connect/manage-your-team/manage-webhooks/) · [Apple event format](https://developer.apple.com/documentation/appstoreconnectapi/webhook-events)

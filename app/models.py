@@ -51,6 +51,18 @@ class Base(DeclarativeBase):
 	metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
+class AppStoreVersionEvent(Base):
+	"""An Apple status transition, stored in the receiving product's database."""
+
+	__tablename__ = "app_store_version_events"
+
+	event_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+	version_id: Mapped[uuid.UUID]
+	occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+	state: Mapped[str] = mapped_column(String(64))
+	version_label: Mapped[str | None] = mapped_column(String(64))
+
+
 class AccountType(str, Enum):
 	"""High-level access class shared by dummy auth and account modeling."""
 
