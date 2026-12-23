@@ -16,6 +16,12 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.models import User
 from tests.products.yee._helpers import (
 	SEED_MANAGER_EMAIL,
 	SEED_PASSWORD,
@@ -52,14 +58,14 @@ def test_login_unknown_email_returns_401(yee_client):
 	assert resp.json()["detail"] == "Invalid email or password."
 
 
-def test_login_unverified_email_returns_403(yee_client, yee_test_session_factory, monkeypatch):
+def test_login_unverified_email_returns_403(yee_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
 	"""A freshly signed-up (unverified) user cannot log in -> 403.
 
 	Signs up a manager (which creates an unverified user), then attempts login
 	without calling _verify_user_email.
 	"""
 	# Suppress the real verification email send so signup doesn't fail on SMTP.
-	sent_emails: list = []
+	sent_emails: list[dict[str, str]] = []
 	monkeypatch.setattr(
 		"app.auth.send_verification_email",
 		lambda **kwargs: sent_emails.append(kwargs),
@@ -104,10 +110,10 @@ def test_login_honeypot_returns_400(yee_client):
 
 
 def test_login_unapproved_user_gets_token_with_waiting_approval(
-	yee_client,
-	yee_test_session_factory,
-	monkeypatch,
-):
+	yee_client: TestClient,
+	yee_test_session_factory: async_sessionmaker[AsyncSession],
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
 	"""An unapproved user with verified email can still log in (200).
 
 	The login route does NOT gate on ``approved``.  Instead the ``next_step``
@@ -118,10 +124,7 @@ def test_login_unapproved_user_gets_token_with_waiting_approval(
 	managers), verify the email, then flip ``approved`` to False in the DB
 	before logging in.
 	"""
-	from sqlalchemy import select
-	from app.models import User
-
-	sent_emails: list = []
+	sent_emails: list[dict[str, str]] = []
 	monkeypatch.setattr(
 		"app.auth.send_verification_email",
 		lambda **kwargs: sent_emails.append(kwargs),
@@ -145,7 +148,8 @@ def test_login_unapproved_user_gets_token_with_waiting_approval(
 	# Verify email, then mark user as unapproved.
 	asyncio.run(_verify_user_email(yee_test_session_factory, email))
 
-	async def _set_unapproved(sf, email):
+	async def _set_unapproved(sf: async_sessionmaker[AsyncSession], email: str) -> None:
+		"""Persist the unapproved state for the verified user."""
 		async with sf() as session:
 			user = (await session.execute(select(User).where(User.email == email))).scalar_one()
 			user.approved = False
