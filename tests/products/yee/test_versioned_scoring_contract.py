@@ -126,7 +126,8 @@ def test_authoring_v2_option_score_uses_its_bound_option_score() -> None:
 
 def test_authoring_v2_paired_score_uses_both_versioned_option_scales() -> None:
 	# Given authoring-v2 defines non-legacy ids and scores for a paired question
-	question = _option_score_question() | {
+	question: dict[str, JsonValue] = {
+		**_option_score_question(),
 		"primary": {
 			"type": "single_select",
 			"options": [
@@ -166,7 +167,8 @@ def test_authoring_v2_paired_score_uses_both_versioned_option_scales() -> None:
 
 def test_malformed_authoring_v2_scored_binding_fails_visibly() -> None:
 	# Given a paired question whose immutable response binding omits its condition item
-	question = _option_score_question() | {
+	question: dict[str, JsonValue] = {
+		**_option_score_question(),
 		"followUp": {
 			"triggerOptionIds": ["bonus"],
 			"requiredWhenShown": True,
