@@ -33,7 +33,7 @@ from app.auth_security import (
 	verify_password,
 )
 from app.database import ASYNC_SESSION_FACTORY_BY_PRODUCT, ProductKey
-from app.demo_accounts import is_protected_yee_demo_email
+from app.demo_accounts import is_locked_yee_demo_email, is_protected_yee_demo_email
 from app import email_service
 from app.email_service import send_password_reset_email, send_verification_email
 from app.models import (
@@ -738,6 +738,8 @@ async def _get_current_yee_user(
 	user = await session.get(User, parsed_user_id, options=(selectinload(User.account),))
 	if user is None:
 		raise HTTPException(status_code=401, detail="User not found.")
+	if is_locked_yee_demo_email(user.email):
+		raise HTTPException(status_code=401, detail="Invalid or expired access token.")
 
 	return user
 
@@ -1314,6 +1316,12 @@ async def login(
 		return await _playspace_login(payload=payload, session=session)
 
 	email = _normalize_email(payload.email)
+	if is_locked_yee_demo_email(email):
+		raise HTTPException(
+			status_code=403,
+			detail="This demo account is locked. Please sign in with your own account.",
+		)
+
 	result = await session.execute(select(User).where(User.email == email))
 	user = result.scalar_one_or_none()
 

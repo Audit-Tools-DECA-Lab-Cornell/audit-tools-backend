@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from app.db_urls import DatabaseEnvironment, ProductKey, parse_database_environment, resolve_raw_database_url
+from app.db_urls import (
+	DatabaseEnvironment,
+	ProductKey,
+	is_live_server,
+	parse_database_environment,
+	resolve_raw_database_url,
+)
 
 
 def test_parse_database_environment_aliases() -> None:
@@ -40,3 +46,19 @@ def test_resolve_test_prefers_test_url(monkeypatch: pytest.MonkeyPatch) -> None:
 
 	url = resolve_raw_database_url(ProductKey.PLAYSPACE, DatabaseEnvironment.TEST)
 	assert url == "postgresql+asyncpg://test-host/playspace_test"
+
+
+@pytest.mark.parametrize(
+	("environment", "render", "expected"),
+	[("production", None, True), ("development", "true", True), ("test", None, False), (None, None, False)],
+)
+def test_is_live_server(
+	monkeypatch: pytest.MonkeyPatch, environment: str | None, render: str | None, expected: bool
+) -> None:
+	monkeypatch.delenv("RENDER_SERVICE_ID", raising=False)
+	for name, value in (("ENVIRONMENT", environment), ("RENDER", render)):
+		if value is None:
+			monkeypatch.delenv(name, raising=False)
+		else:
+			monkeypatch.setenv(name, value)
+	assert is_live_server() is expected

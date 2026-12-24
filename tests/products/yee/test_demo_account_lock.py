@@ -1,0 +1,84 @@
+"""The seeded YEE demo accounts work on local and test servers only.
+
+Their password is in this repository, so a live server refuses them, ends their
+open sessions, and never puts a changed account back.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.demo_accounts import DEFAULT_YEE_DEMO_EMAILS
+from app.main import app
+from app.models import User
+from tests.products.yee._helpers import (
+	SEED_PASSWORD,
+	_bearer_headers,
+	_login_auditor,
+	_signup_primary_manager,
+)
+
+
+@pytest.fixture
+def live_server(monkeypatch: pytest.MonkeyPatch) -> None:
+	"""Run the app the way it runs on Render."""
+
+	monkeypatch.setenv("RENDER", "true")
+
+
+@pytest.mark.usefixtures("live_server")
+@pytest.mark.parametrize("email", DEFAULT_YEE_DEMO_EMAILS)
+def test_live_server_refuses_demo_sign_in(yee_client: TestClient, email: str) -> None:
+	"""No demo account can sign in on a live server, whatever the case of the address."""
+
+	for typed_email in (email, f" {email.upper()} "):
+		response = yee_client.post("/yee/auth/login", json={"email": typed_email, "password": SEED_PASSWORD})
+		assert response.status_code == 403, response.text
+		assert response.json() == {"detail": "This demo account is locked. Please sign in with your own account."}
+
+
+def test_live_server_ends_open_demo_sessions(yee_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+	"""A demo session that is already open stops working on a live server."""
+
+	headers = _bearer_headers(_login_auditor(yee_client))
+	assert yee_client.get("/yee/auth/me", headers=headers).status_code == 200
+
+	monkeypatch.setenv("RENDER", "true")
+	assert yee_client.get("/yee/auth/me", headers=headers).status_code == 401
+
+
+@pytest.mark.usefixtures("live_server")
+def test_live_server_keeps_other_accounts(
+	yee_client: TestClient,
+	yee_test_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+	"""Every other account signs in and keeps its session on a live server."""
+
+	manager = _signup_primary_manager(yee_client, yee_test_session_factory)
+	assert yee_client.get("/yee/auth/me", headers=manager["headers"]).status_code == 200
+
+
+def test_server_start_leaves_demo_accounts_alone(
+	yee_client: TestClient,
+	yee_test_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+	"""Starting the server does not put a demo account's password back."""
+
+	email = DEFAULT_YEE_DEMO_EMAILS[-1]
+
+	async def _set_password_hash(password_hash: str) -> str:
+		async with yee_test_session_factory() as session:
+			previous = (await session.execute(select(User.password_hash).where(User.email == email))).scalar_one()
+			await session.execute(update(User).where(User.email == email).values(password_hash=password_hash))
+			await session.commit()
+		return previous
+
+	seeded_hash = asyncio.run(_set_password_hash("changed"))
+	with TestClient(app):
+		pass
+	assert asyncio.run(_set_password_hash(seeded_hash)) == "changed"
