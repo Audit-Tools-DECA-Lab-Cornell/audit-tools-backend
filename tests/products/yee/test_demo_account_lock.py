@@ -1,4 +1,4 @@
-"""The seeded YEE demo accounts work on local and test servers only.
+"""The default YEE demo accounts work on local and test servers only.
 
 Their password is in this repository, so a live server refuses them, ends their
 open sessions, and never puts a changed account back.

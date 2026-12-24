@@ -208,10 +208,12 @@ The current seed flows use the shared demo password:
 This applies to seeded auth-capable demo accounts used in local development and
 integration tests.
 
-The seeded YEE demo accounts work on local and test servers only. A live server
-(anything on Render, or `ENVIRONMENT=production`) refuses them at sign-in, ends
-their open sessions, and never creates or restores them. To give someone admin
-access there, see [Add a YEE admin](docs/deployment.md#add-a-yee-admin).
+The seven YEE demo accounts listed in `app/demo_accounts.py` work on local and
+test servers only. A live server (anything on Render, or `ENVIRONMENT=production`)
+refuses them at sign-in, ends their open sessions, and never creates or restores
+them. The lock covers only these seven, so never load the sample data into a live
+database. To give someone admin access there, see
+[Add a YEE admin](docs/deployment.md#add-a-yee-admin).
 
 If a shared demo account drifts from that password in a local or test YEE
 environment, you can restore the seeded demo passwords without wiping the whole
@@ -231,7 +233,7 @@ The backend also protects the seeded YEE demo emails by default so invite
 acceptance and self-service password reset flows do not mutate those shared
 accounts. You can override that list with `PROTECTED_YEE_DEMO_EMAILS` if your
 deployment needs different protected identities. The override does not unlock
-the seeded accounts on a live server.
+the seven demo accounts on a live server.
 
 ## Testing
 

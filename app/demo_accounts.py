@@ -41,10 +41,10 @@ def is_protected_yee_demo_email(email: str | None) -> bool:
 
 
 def is_locked_yee_demo_email(email: str) -> bool:
-	"""Return True when this server must refuse a seeded YEE demo account.
+	"""Return True when this server must refuse one of the default YEE demo accounts.
 
-	The shared demo password is in this repository, so the seeded accounts work
-	on local and test servers only. ``PROTECTED_YEE_DEMO_EMAILS`` has no effect here.
+	Their shared password is in this repository, so they work on local and test
+	servers only. ``PROTECTED_YEE_DEMO_EMAILS`` has no effect here.
 	"""
 
 	return email.strip().lower() in DEFAULT_YEE_DEMO_EMAILS and is_live_server()
