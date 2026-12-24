@@ -44,6 +44,8 @@ Required:
 - `DATABASE_URL_YEE`
 - `DATABASE_URL_PLAYSPACE`
 - `AUTH_TOKEN_SECRET_KEY`
+- `ENVIRONMENT=production`, on every live server outside Render. Without it, the
+  server runs as `development` and the seeded YEE demo accounts are not locked.
 
 Recommended:
 
