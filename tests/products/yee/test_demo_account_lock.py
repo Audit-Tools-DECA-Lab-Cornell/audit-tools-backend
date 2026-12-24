@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.demo_accounts import DEFAULT_YEE_DEMO_EMAILS
 from app.main import app
 from app.models import User
+from tests.products.playspace.conftest import PlayspaceSeedSnapshot
 from tests.products.yee._helpers import (
 	SEED_PASSWORD,
 	_bearer_headers,
@@ -61,6 +62,34 @@ def test_live_server_keeps_other_accounts(
 
 	manager = _signup_primary_manager(yee_client, yee_test_session_factory)
 	assert yee_client.get("/yee/auth/me", headers=manager["headers"]).status_code == 200
+
+
+@pytest.mark.usefixtures("live_server")
+def test_live_server_keeps_playspace_user_with_a_demo_address(
+	playspace_client: TestClient,
+	playspace_seed_snapshot: PlayspaceSeedSnapshot,
+	playspace_test_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+	"""The lock is for YEE users only, although both products share the token check."""
+
+	seeded_email = playspace_seed_snapshot.seeded_auditor_email
+	demo_email = DEFAULT_YEE_DEMO_EMAILS[0]
+
+	async def _change_email(old: str, new: str) -> None:
+		async with playspace_test_session_factory() as session:
+			await session.execute(update(User).where(User.email == old).values(email=new))
+			await session.commit()
+
+	asyncio.run(_change_email(seeded_email, demo_email))
+	try:
+		login = playspace_client.post("/playspace/auth/login", json={"email": demo_email, "password": SEED_PASSWORD})
+		assert login.status_code == 200, login.text
+		headers = _bearer_headers(login.json()["access_token"])
+		for path in ("/playspace/auth/me", "/playspace/me", "/playspace/api/notifications"):
+			response = playspace_client.get(path, headers=headers)
+			assert response.status_code == 200, f"{path}: {response.text}"
+	finally:
+		asyncio.run(_change_email(demo_email, seeded_email))
 
 
 def test_server_start_leaves_demo_accounts_alone(
