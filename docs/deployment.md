@@ -44,6 +44,8 @@ Required:
 - `DATABASE_URL_YEE`
 - `DATABASE_URL_PLAYSPACE`
 - `AUTH_TOKEN_SECRET_KEY`
+- `ENVIRONMENT=production`, on every live server outside Render. Without it, the
+  server runs as `development` and the seven YEE demo accounts are not locked.
 
 Recommended:
 
@@ -330,18 +332,43 @@ Minimum release smoke test:
 - one Playspace dashboard or instrument call
 - one migration status check per database
 
-If you intentionally keep seeded YEE demo accounts in a shared review/staging
-environment, and one of those credentials drifts, you can restore the known
-demo passwords without destructive reseeding:
+## YEE Accounts on a Live Server
 
-```bash
-python -m app.reset_demo_passwords
-```
+The seven YEE demo accounts listed in `app/demo_accounts.py` cannot sign in on a
+live server, which means any server on Render (staging included) or one with
+`ENVIRONMENT=production`. Their shared password is in this repository. The lock
+covers only these seven, so never load the sample data into a live database. Give
+app store reviewers and testers accounts of their own.
 
-By default, the backend protects the built-in seeded YEE demo emails from
+By default, the backend also protects the built-in seeded YEE demo emails from
 invite-based identity takeover and self-service password-reset drift. If you
 need to customize that protected set for a deployment, configure
-`PROTECTED_YEE_DEMO_EMAILS` as a comma-separated list.
+`PROTECTED_YEE_DEMO_EMAILS` as a comma-separated list. It does not unlock the
+demo accounts.
+
+### Add a YEE admin
+
+Sign-up creates managers and auditors only. To add an admin:
+
+1. Run this in the YEE database, with an address that has no YEE account yet:
+
+   ```sql
+   INSERT INTO users (
+     id, email, password_hash, account_type, name,
+     email_verified, email_verified_at, approved, approved_at,
+     profile_completed, profile_completed_at
+   )
+   VALUES (
+     gen_random_uuid(), lower('person@example.edu'), 'not set', 'ADMIN', 'Full Name',
+     true, now(), true, now(),
+     true, now()
+   );
+   ```
+
+2. On the YEE website's sign-in page, choose **Forgot password?**, enter that
+   address, and set a password from the link in the email. The link opens the
+   website only when `AUTH_PASSWORD_RESET_URL_TEMPLATE` is set (see
+   [Verification Flow](#verification-flow)).
 
 ## Security Notes
 

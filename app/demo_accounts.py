@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 
+from app.db_urls import is_live_server
+
 DEFAULT_YEE_DEMO_EMAILS: tuple[str, ...] = (
 	"manager-demo@yee.local",
 	"admin-demo@yee.local",
@@ -36,3 +38,13 @@ def is_protected_yee_demo_email(email: str | None) -> bool:
 	if email is None:
 		return False
 	return email.strip().lower() in set(get_protected_yee_demo_emails())
+
+
+def is_locked_yee_demo_email(email: str) -> bool:
+	"""Return True when this server must refuse one of the default YEE demo accounts.
+
+	Their shared password is in this repository, so they work on local and test
+	servers only. ``PROTECTED_YEE_DEMO_EMAILS`` has no effect here.
+	"""
+
+	return email.strip().lower() in DEFAULT_YEE_DEMO_EMAILS and is_live_server()

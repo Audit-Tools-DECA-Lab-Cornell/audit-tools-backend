@@ -33,7 +33,7 @@ from app.auth_security import (
 	verify_password,
 )
 from app.database import ASYNC_SESSION_FACTORY_BY_PRODUCT, ProductKey
-from app.demo_accounts import is_protected_yee_demo_email
+from app.demo_accounts import is_locked_yee_demo_email, is_protected_yee_demo_email
 from app import email_service
 from app.email_service import send_password_reset_email, send_verification_email
 from app.models import (
@@ -716,12 +716,12 @@ def _raise_playspace_auth_not_supported(*, feature_name: str) -> None:
 	)
 
 
-async def _get_current_yee_user(
+async def get_user_from_token(
 	*,
 	credentials: HTTPAuthorizationCredentials | None,
 	session: AsyncSession,
 ) -> User:
-	"""Resolve the current YEE auth user from a bearer token."""
+	"""Resolve a user of either product from a bearer token."""
 
 	if credentials is None or credentials.scheme.lower() != "bearer":
 		raise HTTPException(status_code=401, detail="Authentication required.")
@@ -746,9 +746,13 @@ async def get_current_user(
 	credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 	session: AsyncSession = Depends(get_auth_session),
 ) -> User:
-	"""Resolve the current authenticated user from a bearer token."""
+	"""Resolve the current YEE user from a bearer token, unless it is a locked demo account."""
 
-	return await _get_current_yee_user(credentials=credentials, session=session)
+	user = await get_user_from_token(credentials=credentials, session=session)
+	if is_locked_yee_demo_email(user.email):
+		raise HTTPException(status_code=401, detail="Invalid or expired access token.")
+
+	return user
 
 
 def _build_verify_url(*, request: FastAPIRequest, token: str) -> str:
@@ -1314,6 +1318,12 @@ async def login(
 		return await _playspace_login(payload=payload, session=session)
 
 	email = _normalize_email(payload.email)
+	if is_locked_yee_demo_email(email):
+		raise HTTPException(
+			status_code=403,
+			detail="This demo account is locked. Please sign in with your own account.",
+		)
+
 	result = await session.execute(select(User).where(User.email == email))
 	user = result.scalar_one_or_none()
 
@@ -1357,7 +1367,7 @@ async def get_current_session(
 	"""Return the current authenticated user and routing state."""
 
 	if _is_playspace_request(request):
-		user = await get_current_user(credentials=credentials, session=session)
+		user = await get_user_from_token(credentials=credentials, session=session)
 		await _ensure_manager_profile_for_user(
 			session=session,
 			user=user,
@@ -1368,7 +1378,7 @@ async def get_current_session(
 		await session.commit()
 		return SessionResponse(user=await _serialize_auth_user(session, user))
 
-	user = await _get_current_yee_user(credentials=credentials, session=session)
+	user = await get_current_user(credentials=credentials, session=session)
 	await _ensure_manager_profile_for_user(
 		session=session,
 		user=user,
@@ -1394,7 +1404,7 @@ async def complete_profile(
 		raise HTTPException(status_code=400, detail="Name is required.")
 
 	if _is_playspace_request(request):
-		user = await get_current_user(credentials=credentials, session=session)
+		user = await get_user_from_token(credentials=credentials, session=session)
 		user.name = clean_name
 		user.profile_completed = True
 		user.profile_completed_at = datetime.now(timezone.utc)
@@ -1403,7 +1413,7 @@ async def complete_profile(
 		refreshed_user = result.scalar_one()
 		return SessionResponse(user=await _serialize_auth_user(session, refreshed_user))
 
-	user = await _get_current_yee_user(credentials=credentials, session=session)
+	user = await get_current_user(credentials=credentials, session=session)
 	if not user.email_verified:
 		raise HTTPException(status_code=403, detail="Email must be verified before completing profile.")
 	if not user.approved:
