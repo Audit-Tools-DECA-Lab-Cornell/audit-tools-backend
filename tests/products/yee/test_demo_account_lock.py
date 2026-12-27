@@ -1,4 +1,4 @@
-"""The default YEE demo accounts work on local and test servers only.
+"""The YEE accounts in the sample data work on local and test servers only.
 
 Their password is in this repository, so a live server refuses them, ends their
 open sessions, and never puts a changed account back.
@@ -13,11 +13,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.demo_accounts import DEFAULT_YEE_DEMO_EMAILS
+from app.demo_accounts import DEFAULT_YEE_DEMO_EMAILS, SEEDED_YEE_EMAILS
 from app.main import app
 from app.models import User
+from app.seed import _build_yee_entities
 from tests.products.playspace.conftest import PlayspaceSeedSnapshot
 from tests.products.yee._helpers import (
+	SEED_AUDITOR_EMAIL,
 	SEED_PASSWORD,
 	_bearer_headers,
 	_login_auditor,
@@ -32,10 +34,24 @@ def live_server(monkeypatch: pytest.MonkeyPatch) -> None:
 	monkeypatch.setenv("RENDER", "true")
 
 
+async def _change_email(session_factory: async_sessionmaker[AsyncSession], old: str, new: str) -> None:
+	"""Give a user another address."""
+
+	async with session_factory() as session:
+		await session.execute(update(User).where(User.email == old).values(email=new))
+		await session.commit()
+
+
+def test_lock_covers_the_whole_sample_data() -> None:
+	"""An account that is added to the sample data has to be added to the lock too."""
+
+	assert {entity.email for entity in _build_yee_entities() if isinstance(entity, User)} == SEEDED_YEE_EMAILS
+
+
 @pytest.mark.usefixtures("live_server")
-@pytest.mark.parametrize("email", DEFAULT_YEE_DEMO_EMAILS)
-def test_live_server_refuses_demo_sign_in(yee_client: TestClient, email: str) -> None:
-	"""No demo account can sign in on a live server, whatever the case of the address."""
+@pytest.mark.parametrize("email", sorted(SEEDED_YEE_EMAILS))
+def test_live_server_refuses_seeded_sign_in(yee_client: TestClient, email: str) -> None:
+	"""No seeded account can sign in on a live server, whatever the case of the address."""
 
 	for typed_email in (email, f" {email.upper()} "):
 		response = yee_client.post("/yee/auth/login", json={"email": typed_email, "password": SEED_PASSWORD})
@@ -43,10 +59,13 @@ def test_live_server_refuses_demo_sign_in(yee_client: TestClient, email: str) ->
 		assert response.json() == {"detail": "This demo account is locked. Please sign in with your own account."}
 
 
-def test_live_server_ends_open_demo_sessions(yee_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-	"""A demo session that is already open stops working on a live server."""
+@pytest.mark.parametrize("email", [SEED_AUDITOR_EMAIL, "riverbend-auditor1@example.org"])
+def test_live_server_ends_open_seeded_sessions(
+	yee_client: TestClient, monkeypatch: pytest.MonkeyPatch, email: str
+) -> None:
+	"""A seeded account's session that is already open stops working on a live server."""
 
-	headers = _bearer_headers(_login_auditor(yee_client))
+	headers = _bearer_headers(_login_auditor(yee_client, email))
 	assert yee_client.get("/yee/auth/me", headers=headers).status_code == 200
 
 	monkeypatch.setenv("RENDER", "true")
@@ -65,6 +84,22 @@ def test_live_server_keeps_other_accounts(
 
 
 @pytest.mark.usefixtures("live_server")
+def test_live_server_keeps_test_auditors(
+	yee_client: TestClient,
+	yee_test_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+	"""The accounts from scripts/add_test_auditors.py keep working on a live server."""
+
+	test_auditor_email = "test-auditor-02@example.org"
+	asyncio.run(_change_email(yee_test_session_factory, SEED_AUDITOR_EMAIL, test_auditor_email))
+	try:
+		headers = _bearer_headers(_login_auditor(yee_client, test_auditor_email))
+		assert yee_client.get("/yee/auth/me", headers=headers).status_code == 200
+	finally:
+		asyncio.run(_change_email(yee_test_session_factory, test_auditor_email, SEED_AUDITOR_EMAIL))
+
+
+@pytest.mark.usefixtures("live_server")
 def test_live_server_keeps_playspace_user_with_a_demo_address(
 	playspace_client: TestClient,
 	playspace_seed_snapshot: PlayspaceSeedSnapshot,
@@ -75,12 +110,7 @@ def test_live_server_keeps_playspace_user_with_a_demo_address(
 	seeded_email = playspace_seed_snapshot.seeded_auditor_email
 	demo_email = DEFAULT_YEE_DEMO_EMAILS[0]
 
-	async def _change_email(old: str, new: str) -> None:
-		async with playspace_test_session_factory() as session:
-			await session.execute(update(User).where(User.email == old).values(email=new))
-			await session.commit()
-
-	asyncio.run(_change_email(seeded_email, demo_email))
+	asyncio.run(_change_email(playspace_test_session_factory, seeded_email, demo_email))
 	try:
 		login = playspace_client.post("/playspace/auth/login", json={"email": demo_email, "password": SEED_PASSWORD})
 		assert login.status_code == 200, login.text
@@ -89,7 +119,7 @@ def test_live_server_keeps_playspace_user_with_a_demo_address(
 			response = playspace_client.get(path, headers=headers)
 			assert response.status_code == 200, f"{path}: {response.text}"
 	finally:
-		asyncio.run(_change_email(demo_email, seeded_email))
+		asyncio.run(_change_email(playspace_test_session_factory, demo_email, seeded_email))
 
 
 def test_server_start_leaves_demo_accounts_alone(

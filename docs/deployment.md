@@ -45,7 +45,7 @@ Required:
 - `DATABASE_URL_PLAYSPACE`
 - `AUTH_TOKEN_SECRET_KEY`
 - `ENVIRONMENT=production`, on every live server outside Render. Without it, the
-  server runs as `development` and the seven YEE demo accounts are not locked.
+  server runs as `development` and the seeded YEE accounts are not locked.
 
 Recommended:
 
@@ -334,17 +334,20 @@ Minimum release smoke test:
 
 ## YEE Accounts on a Live Server
 
-The seven YEE demo accounts listed in `app/demo_accounts.py` cannot sign in on a
-live server, which means any server on Render (staging included) or one with
-`ENVIRONMENT=production`. Their shared password is in this repository. The lock
-covers only these seven, so never load the sample data into a live database. Give
-app store reviewers and testers accounts of their own.
+The YEE accounts that `app/seed.py` creates cannot sign in on a live server, which
+means any server on Render (staging included) or one with `ENVIRONMENT=production`.
+Their shared password is in this repository. Give app store reviewers an account of
+their own.
+
+The lock goes by address (`SEEDED_YEE_EMAILS` in `app/demo_accounts.py`). It does not
+cover accounts that are added another way, such as with
+`scripts/add_test_auditors.py`.
 
 By default, the backend also protects the built-in seeded YEE demo emails from
 invite-based identity takeover and self-service password-reset drift. If you
 need to customize that protected set for a deployment, configure
 `PROTECTED_YEE_DEMO_EMAILS` as a comma-separated list. It does not unlock the
-demo accounts.
+seeded accounts.
 
 ### Add a YEE admin
 

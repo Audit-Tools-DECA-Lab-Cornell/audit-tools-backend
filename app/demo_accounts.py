@@ -16,6 +16,20 @@ DEFAULT_YEE_DEMO_EMAILS: tuple[str, ...] = (
 	"jordan.alvarez@example.org",
 )
 
+_GENERATED_ORGS = ("riverbend", "summit")
+
+# Every account that app/seed.py creates in the YEE database.
+SEEDED_YEE_EMAILS: frozenset[str] = frozenset(
+	(
+		*DEFAULT_YEE_DEMO_EMAILS,
+		"pending-auditor@yee.local",
+		"former-manager@yee.local",
+		*(f"{org}-manager{number}@example.org" for org in _GENERATED_ORGS for number in range(1, 4)),
+		*(f"{org}-auditor{number}@example.org" for org in _GENERATED_ORGS for number in range(1, 8)),
+		*(f"{org}-pending-auditor@example.org" for org in _GENERATED_ORGS),
+	)
+)
+
 
 def get_protected_yee_demo_emails() -> tuple[str, ...]:
 	"""Return the protected seeded YEE demo emails.
@@ -41,10 +55,10 @@ def is_protected_yee_demo_email(email: str | None) -> bool:
 
 
 def is_locked_yee_demo_email(email: str) -> bool:
-	"""Return True when this server must refuse one of the default YEE demo accounts.
+	"""Return True when this server must refuse a seeded YEE account.
 
 	Their shared password is in this repository, so they work on local and test
 	servers only. ``PROTECTED_YEE_DEMO_EMAILS`` has no effect here.
 	"""
 
-	return email.strip().lower() in DEFAULT_YEE_DEMO_EMAILS and is_live_server()
+	return email.strip().lower() in SEEDED_YEE_EMAILS and is_live_server()
