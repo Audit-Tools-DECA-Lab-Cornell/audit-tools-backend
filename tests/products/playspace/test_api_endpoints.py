@@ -305,6 +305,7 @@ def test_playspace_route_inventory_matches_expected_surface() -> None:
 		("GET", "/playspace/instrument"),
 		("GET", "/playspace/mobile-release-policy"),
 		("POST", "/playspace/mobile-release-policy/eas-webhook"),
+		("POST", "/playspace/mobile-release-policy/app-store-webhook"),
 		("PATCH", "/playspace/accounts/{account_id}"),
 		("POST", "/playspace/projects"),
 		("PATCH", "/playspace/projects/{project_id}"),

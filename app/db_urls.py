@@ -74,6 +74,12 @@ def _is_production_like_environment(environment: DatabaseEnvironment) -> bool:
 	)
 
 
+def is_live_server() -> bool:
+	"""Return whether this process runs on Render or uses the production databases."""
+
+	return _is_production_like_environment(get_active_database_environment())
+
+
 def _environment_url_prefix(environment: DatabaseEnvironment) -> str:
 	"""Return the env-var prefix for one database tier."""
 

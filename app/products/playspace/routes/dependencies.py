@@ -9,7 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import bearer_scheme, get_current_user
+from app.auth import bearer_scheme, get_user_from_token
 from app.core.actors import CurrentUserContext, CurrentUserRole
 from app.database import get_async_session_playspace
 from app.models import AccountType, Auditor
@@ -44,7 +44,7 @@ async def _resolve_authenticated_playspace_user(
 ) -> CurrentUserContext:
 	"""Resolve Playspace actors from a signed bearer token."""
 
-	user = await get_current_user(credentials=credentials, session=session)
+	user = await get_user_from_token(credentials=credentials, session=session)
 	auditor_code: str | None = None
 	if user.account_type == AccountType.AUDITOR:
 		result = await session.execute(select(Auditor.auditor_code).where(Auditor.user_id == user.id).limit(1))

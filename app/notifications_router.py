@@ -13,7 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import bearer_scheme, get_current_user
+from app.auth import bearer_scheme, get_user_from_token
 from app.database import get_async_session_playspace
 from app.limiter import limiter
 from app.models import Notification, NotificationType
@@ -89,7 +89,7 @@ async def get_notifications(
 ) -> list[NotificationItemResponse]:
 	"""Return notifications for the current user with pagination (newest first)."""
 
-	current_user = await get_current_user(credentials=credentials, session=session)
+	current_user = await get_user_from_token(credentials=credentials, session=session)
 	try:
 		notifications = await NotificationService.get_user_notifications(
 			db=session,
@@ -115,7 +115,7 @@ async def get_unread_count(
 ) -> UnreadCountResponse:
 	"""Return the number of unread notifications for the current user."""
 
-	current_user = await get_current_user(credentials=credentials, session=session)
+	current_user = await get_user_from_token(credentials=credentials, session=session)
 	try:
 		count = await NotificationService.get_unread_count(db=session, user_id=current_user.id)
 		return UnreadCountResponse(count=count)
@@ -135,7 +135,7 @@ async def mark_all_notifications_as_read(
 ) -> MarkAllReadResponse:
 	"""Mark all notifications for the current user as read."""
 
-	current_user = await get_current_user(credentials=credentials, session=session)
+	current_user = await get_user_from_token(credentials=credentials, session=session)
 	try:
 		count = await NotificationService.mark_all_as_read(db=session, user_id=current_user.id)
 		return MarkAllReadResponse(
@@ -163,7 +163,7 @@ async def mark_notification_as_read(
 ) -> MarkReadResponse:
 	"""Mark one notification as read (404 if missing or not owned by the user)."""
 
-	current_user = await get_current_user(credentials=credentials, session=session)
+	current_user = await get_user_from_token(credentials=credentials, session=session)
 	try:
 		notification = await NotificationService.mark_as_read(
 			db=session,

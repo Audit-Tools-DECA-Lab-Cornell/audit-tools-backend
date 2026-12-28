@@ -15,15 +15,14 @@ from typing import Any, TypedDict, cast
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import app.auth as auth_module
 
 
 from app.auth_security import hash_verification_token
-from app.demo_account_reconciler import reconcile_protected_yee_demo_accounts
-from app.models import Account, Auditor, ManagerInvite, ManagerProfile, Project, User
+from app.models import Account, Auditor, ManagerInvite, ManagerProfile, User
 
 
 def error_detail(error: HTTPException) -> dict[str, Any]:
@@ -205,45 +204,6 @@ async def _create_legacy_manager_invite_for_existing_manager(
 		)
 		session.add(invite)
 		await session.commit()
-
-
-async def _delete_user_by_email(
-	session_factory: async_sessionmaker[AsyncSession],
-	email: str,
-) -> None:
-	"""Delete one user row to simulate auth drift in the live database."""
-
-	async with session_factory() as session:
-		user = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
-		if user is None:
-			return
-		if user.account_id is not None:
-			replacement_id = (
-				await session.execute(
-					select(User.id)
-					.where(
-						User.account_id == user.account_id,
-						User.id != user.id,
-					)
-					.order_by(User.created_at.asc())
-					.limit(1)
-				)
-			).scalar_one_or_none()
-			if replacement_id is not None:
-				await session.execute(
-					update(Project)
-					.where(Project.created_by_user_id == user.id)
-					.values(created_by_user_id=replacement_id)
-				)
-		await session.execute(delete(User).where(User.id == user.id))
-		await session.commit()
-
-
-async def _reconcile_demo_accounts(session_factory: async_sessionmaker[AsyncSession]) -> dict[str, int]:
-	"""Run protected demo reconciliation through a real async session."""
-
-	async with session_factory() as session:
-		return await reconcile_protected_yee_demo_accounts(session)
 
 
 async def _load_manager_profile_by_email(
